@@ -126,7 +126,17 @@ When changing a monitoring/fronts/troubleshooting dashboard for readability:
 - Add subtle shadows to cards, labels, and images when the user asks for “destaque”, “sombreamento”, or says text is hard to see. Prefer white/near-white cards with soft slate/blue shadows for a clean operations display.
 - Treat legibility corrections as priority fixes: update `.tag-label`, card background/border, base labels, and image drop-shadows together so the dashboard stays visually coherent.
 
-## Integrating troubleshooting dashboards into operations systems
+## Cloudflare Tunnel publication from local WSL
+
+When a local WSL Dockerized app must be published without router access:
+
+1. Use a named Cloudflare Tunnel instead of opening inbound ports. Keep the database bound to localhost and expose only the frontend ingress.
+2. Delegate the domain at the registrar to the two nameservers shown by Cloudflare, then verify with RDAP and public DNS; a CNAME created in Cloudflare is not public while the registrar still delegates to its old nameservers.
+3. Persist `cert.pem` and the tunnel credential JSON in a private Docker volume. When using the official container, mount the volume at the container's actual HOME (`/root/.cloudflared` when running as root); verify the files exist without printing their contents.
+4. Point ingress to the Docker network service name, not a transient container IP. Run the tunnel with `restart: unless-stopped` and verify registered connections plus an internal HTTP 200.
+5. For public Next.js apps, do not route production traffic to `next dev`: build with `frontend/Dockerfile.prod`, run the standalone production server, and route the tunnel to that production service. HMR WebSocket errors are a symptom of development mode and can leave browser pages apparently stuck loading.
+6. Verify from an external relay or independent network: DNS, HTTPS, page title/form content and the target service. A local FortiGuard/CA error is not proof that the public site is down.
+
 
 When adding a troubleshooting dashboard to an existing monitoring app that already has multiple dashboard views, avoid putting every equipment's full detail into one crowded all-in-one screen unless the user explicitly asks for that. Prefer a Grafana-like folder pattern:
 
@@ -179,6 +189,20 @@ For Dockerized Zabbix dashboard changes, especially Top hosts widgets, do not re
 - To remove hosts from one widget only, delete the matching `widget_field` rows for that `widgetid`/`value_hostid`, not the host itself.
 - Reload Zabbix server config cache after DB-backed changes: `docker exec <zabbix-server> zabbix_server -R config_cache_reload`.
 - See `references/zabbix-dashboard-widgets.md` for a worked Zabbix 7 workflow and SQL verification queries.
+
+## Publicar domínio a partir de um computador Windows/WSL
+
+Quando a aplicação roda localmente em WSL e o usuário quer expô-la por um domínio próprio, não trate o IP LAN como IP público e não publique diretamente a porta da aplicação.
+
+1. Confirmar a topologia real: IP(s) da WSL, gateway, IP público e portas já ocupadas no Windows/WSL.
+2. Confirmar que o domínio tem DNS gerenciável e criar `A`/`AAAA` somente para o IP público atual; se o IP for dinâmico, planejar DDNS.
+3. Colocar um reverse proxy (Caddy/Nginx/Traefik) nas portas 80/443, com certificado Let's Encrypt. Encaminhar internamente para a porta da aplicação (por exemplo, 8636).
+4. No roteador, encaminhar TCP 80 e 443 para o host/WSL correto. Validar se o provedor usa CGNAT; nesse caso, port-forwarding não funcionará sem IP público, IPv6, túnel ou VPS.
+5. Liberar apenas 80/443 no Windows Firewall e manter banco/SSH/porta interna fora da internet.
+6. Validar de fora da rede: resolução DNS, desafio HTTPS, redirecionamento HTTP→HTTPS, login e healthcheck. Testes feitos de dentro da mesma LAN podem sofrer com ausência de hairpin NAT.
+7. Registrar plano de rollback e manter a aplicação local em porta interna durante a configuração.
+
+Não iniciar deploy público sem saber: provedor DNS, IP público ou DDNS, acesso ao roteador, existência de CGNAT e destino exato do encaminhamento. Ver `references/wsl-public-domain.md`.
 
 ## Verification checklist
 

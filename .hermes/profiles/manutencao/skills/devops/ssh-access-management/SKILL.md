@@ -16,9 +16,10 @@ Use this skill when a user asks to access a remote SSH server, create a “key v
 
 ## Safety rules
 
-- Do not type, store, or automate user passwords or secrets.
+- Do not type, store, or automate user passwords or secrets in prompt context or terminal history.
 - If a server requires a password, ask the user to type it manually in their own terminal for `ssh-copy-id` or an interactive `ssh` login.
 - Prefer SSH keys + `ssh-agent` + host aliases over password automation.
+- **Exception: the `cofre` vault** (see alternative section below) stores passwords AES-256 encrypted on disk. This requires explicit user setup via `cofre add` — the agent never prompts for, stores, or guesses passwords.
 - Never print private key contents. It is OK to print the public key.
 - Use restrictive permissions: `~/.ssh` = `700`, private keys/config = `600`, public keys = `644`.
 
@@ -94,3 +95,53 @@ Use this skill when a user asks to access a remote SSH server, create a “key v
 ## References
 
 - `references/session-ngrok-cbmtech.md` — example: ngrok TCP SSH endpoint, local key creation, alias setup, manual `ssh-copy-id`, and verification.
+
+## Alternative: password-based vault with sshpass + AES-256
+
+When a server requires password login (no key auth available) and Ryan needs Hermes to access it autonomously, use the `cofre` command instead of setting up key-based access.
+
+### Cofre vault structure
+
+| Component | Path | Purpose |
+|---|---|---|
+| Encrypted vault | `C:\Cofre\vault.enc` (AES-256-CBC) | JSON with servers (criptografado) |
+| Master key | `C:\Cofre\key.bin` (auto-generated) | 256-bit key for AES |
+| CLI wrapper | `/home/jm/.local/bin/cofre` | `list` / `add` / `show` / `ssh` / `run` / `del` |
+| Backend helper | `C:\Cofre\helper.py` | Python vault operations |
+| Windows GUI | `C:\Cofre\CofreGUI.ps1` + `CofreGUI.bat` | Double-click to add/edit/delete servers |
+| Runtime dep | `sshpass` at `/home/jm/.local/bin/sshpass` | Password-based SSH |
+| Desktop shortcut | `C:\Users\JM\...\Área de Trabalho\Cofre SSH.lnk` | Quick access to GUI |
+
+### Commands
+
+```bash
+cofre add "Server Name" 192.168.1.100 usuario "senha@123" 2222
+cofre list                     # list all servers
+cofre show "Server Name"       # details (senha oculta)
+cofre ssh "Server Name"        # interactive SSH
+cofre run "Server Name" "ls -la /"   # run one command
+cofre del "Server Name"        # remove
+```
+
+### How Hermes calls it
+
+When the user says "acesse o servidor X e faça Y", translate to:
+
+```bash
+cofre run "Server Name" "Y"
+```
+
+For interactive sessions (multiple commands, exploratory work):
+
+```bash
+cofre ssh "Server Name"
+```
+
+Note: the user must first add the server to the vault via `cofre add` — Hermes does not store passwords in the prompt. The password is encrypted at rest and decrypted at runtime with the vault key.
+
+### Safety
+
+- Private files: `chmod 600 ~/.cofre/.key`, `chmod 600 ~/.cofre/vault.enc`, `chmod 700 ~/.cofre/`
+- The master key is never printed or logged
+- `SSHPASS` environment variable is set per-call and never persisted
+- Use `sshpass -e` (via environment) rather than `sshpass -p` on the command line to avoid password appearing in `ps`
