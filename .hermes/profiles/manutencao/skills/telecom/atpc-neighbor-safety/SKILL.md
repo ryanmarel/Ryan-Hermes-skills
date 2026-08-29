@@ -31,8 +31,10 @@ Keep these sources distinct:
 ## Safe decision order
 
 1. Persist multiple candidate neighbors per source TBS with explicit priority.
-2. Alert early when source throughput reaches 50 Mbps.
-3. Protect the source at 55 Mbps and treat 60 Mbps as critical unless approved thresholds change.
+2. Expose alert, protection, critical, rolling-window, and consolidation values in the frontend; persist them in settings and validate alert < protection < critical.
+3. Alert early when source throughput reaches the configured threshold (default 50 Mbps).
+4. Protect the source at the configured protection threshold (default 55 Mbps) and treat the configured critical threshold (default 60 Mbps) as critical.
+5. Keep operational mode selectable in the frontend but require explicit confirmation before `dry_run_mode=false`; never force DRY-RUN back on restart after an explicitly confirmed activation.
 4. Never reduce source TX while it is the only safe coverage path for a weak-RSSI terminal.
 5. Evaluate neighbors sequentially. Skip a candidate without fresh capacity, acceptable RSSI, stable modulation, or healthy radio state.
 6. If a neighbor is near its capacity protection limit, continue to the next candidate.
@@ -43,8 +45,7 @@ Keep these sources distinct:
 
 With a 30-second collector, use a short rolling window:
 
-- 6 consecutive samples in about 3 minutes, or
-- 6 of 8 samples within at most 4 minutes when one sample may be missing.
+The default fast policy is 6 consecutive samples in about 3 minutes, or 6 of 8 samples within at most 4 minutes when one sample may be missing. The frontend may configure the consolidation duration and sample count within validated safe bounds.
 
 A candidate handover is not consolidated by RSSI alone. Require repeated association evidence, RSSI within range, no critical loss/UAS, stable modulation, and target capacity below protection. A fast 3–4 minute gate can trigger a decision; continue background observation for rollback and degradation detection.
 
