@@ -30,6 +30,16 @@ Load this skill when the user asks for any of these:
 
 Do **not** use this skill to omit safety checks, backups, validation, or required evidence. Token economy cuts filler, not correctness.
 
+## Desenvolvimento com Economia de Tokens
+
+Para desenvolvimento local do sistema:
+
+1. Inspecionar somente os arquivos, testes e serviços diretamente afetados; não fazer auditorias amplas, Git ou tarefas externas ao sistema.
+2. Antes de cada alteração em arquivo, banco ou configuração, criar backup simples e local do alvo.
+3. Implementar em lotes pequenos: teste afetado → alteração mínima → validação afetada. Evitar repetir build, lint ou leitura quando nada mudou.
+4. Reutilizar componentes, rotas e padrões existentes; não criar documentação, refatoração ou funcionalidades extras sem pedido.
+5. Responder só com alteração, backup e validação; detalhes apenas quando houver erro, risco ou solicitação explícita.
+
 ## Response Policy
 
 1. **Answer-first.** Start with the result or next command. Add details only after.
