@@ -88,7 +88,12 @@ Historical coverage is observed RF evidence, not a theoretical propagation guara
 - Preserve a rollback plan and timestamped backups before code/schema changes.
 - Redact communities, passwords, tokens, and private keys from logs and reports.
 
-## Verification checklist
+## Frontend configuration layout
+
+Keep manual topology, physical TBS geometry, and measured transition evidence as separate sections. Manual neighbor and site forms must use selects backed by the registered technical TBS catalog; do not allow free-form TBS identifiers. The physical registry may accept manual latitude/longitude and should provide an authenticated read-only discovery action for verified Zabbix OIDs (`radwin.Lat`/`radwin.Long`). Store horizontal and vertical sector opening separately. Keep measured transition history in its own bounded scroll region outside the manual configuration controls.
+
+Expose capacity alert/protection/critical thresholds, rolling window, consolidation duration, and sample count in the frontend. Persist them in settings and validate their ordering/ranges server-side. The operational mode selector may expose real mode, but active SNMP writes require explicit confirmation and the current server mode must remain unchanged unless the operator confirms.
+
 
 - [ ] Manual and measured neighbors are distinct.
 - [ ] More than one neighbor can be stored per source.
