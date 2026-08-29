@@ -72,7 +72,7 @@ Classify the result:
 
 Maintain a persistent TBS registry separate from neighbor edges. Store TBS name/IP, latitude, longitude, azimuth, tilt, sector width, height, source, discovery status, and update time. Coordinates may be populated from verified Zabbix GPS items when they exist; never infer azimuth or tilt from distance. Keep missing engineering fields visibly pending.
 
-The neighbor edge should store source, target, priority, enabled state, evidence, confidence, validation time, and operator note. The Map Dash should display current source, eligible neighbors, blocked-by-capacity neighbors, measured transitions, and historical coverage overlays.
+When the inventory displays bases as `TW-01`, `TW-02`, etc. while Zabbix/capacity uses technical identifiers such as `TBS_TW_01`, bind the UI selects to the technical identifier and show the inventory label only as presentation. Build the catalog from the local registered inventory, persisted capacity, registered sites, and active Zabbix hosts containing both GNSS OIDs. Keep measured transition history in a dedicated `Transições TBS` tab with bounded scrolling; it is reference evidence and must not be mixed into manual configuration controls.
 
 ## GNSS and map evidence
 
