@@ -21,3 +21,5 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+.hermes/**/skills/.curator_ledger.jsonl

@@ -113,6 +113,9 @@ Manter uma ação primária evidente por região. Usar ações perigosas ou irre
 - Marcar obrigatoriedade e erro junto ao campo.
 - Manter ações de salvar e cancelar previsíveis.
 - Evitar placeholders como substitutos permanentes de rótulos.
+- Em cadastro de equipamento, destacar a identificação e usar seleções oficiais para Tipo, Marca, Modelo e Empresa; filtrar Modelo pela Marca escolhida.
+- Se a regra do domínio exigir maiúsculas, aplicar a transformação no campo e também na API; a aparência em maiúsculas não substitui a normalização persistida.
+- Comunicar conflito de identificador junto ao formulário, com o campo problemático; não usar mensagem genérica de erro.
 
 #### Dashboards
 
@@ -171,6 +174,15 @@ Não interpretar esta lista como ordem para deixar tudo quadrado, cinza ou sem p
 - Preferir composição funcional e variada entre telas, sem repetir automaticamente o mesmo raio, sombra, card ou distribuição simétrica.
 - Se o usuário apontar que algo está comprimido, verificar larguras renderizadas e o CSS efetivamente carregado antes de declarar correção.
 
+## Revisão anti-template e validação responsiva
+
+- Separar sempre três evidências: compilação/lint, comportamento HTTP/API e aparência renderizada. Build verde ou HTTP 200 não aprova visualmente uma tela.
+- Se a revisão visual não tiver screenshot ou DOM de navegador real, declarar a limitação e reportar apenas os achados estruturais confirmados.
+- Para tabela larga em mobile, não usar somente `min-width`: definir largura por coluna conforme o conteúdo real, preservar cabeçalho e usar rolagem horizontal. Se o usuário relatar compressão, medir ou inspecionar o CSS efetivamente carregado antes de fazer novo ajuste.
+- Para Next.js publicado, validar o modo de execução. Não usar `next dev` como origem pública quando HMR/WebSocket puder interferir no carregamento; construir e servir o frontend em modo produção.
+- Para menu mobile em gaveta, validar abertura, fechamento por backdrop/Escape, fechamento ao navegar e devolução do foco ao botão de origem.
+- Em relatórios, listar problemas por impacto operacional: leitura/ação, acessibilidade, densidade/template, depois acabamento visual.
+
 ## Implementação segura
 
 - Reutilizar componentes e tokens existentes antes de criar variantes.
@@ -178,15 +190,6 @@ Não interpretar esta lista como ordem para deixar tudo quadrado, cinza ou sem p
 - Evitar reescrita ampla quando uma correção localizada resolve o problema.
 - Preservar acessibilidade, foco, teclado, contraste, ordenação, filtros e comportamento de formulários.
 - Não esconder ações ou dados necessários apenas para obter uma captura mais limpa.
-
-## Revisão anti-template e validação responsiva
-
-- Separar sempre três evidências: compilação/lint, comportamento HTTP/API e aparência renderizada. Build verde ou HTTP 200 não aprova visualmente uma tela.
-- Se a revisão visual não tiver screenshot/DOM de navegador real, declarar a limitação e reportar apenas os achados estruturais confirmados.
-- Para tabela larga em mobile, não usar somente `min-width`: definir largura por coluna conforme o conteúdo real, preservar cabeçalho e usar rolagem horizontal. Se o usuário relatar compressão, medir ou inspecionar o CSS efetivamente carregado antes de fazer novo ajuste.
-- Para Next.js publicado, validar o modo de execução. Não usar `next dev` como origem pública quando HMR/WebSocket puder interferir no carregamento; construir e servir o frontend em modo produção.
-- Para menu mobile em gaveta, validar abertura, fechamento por backdrop/Escape, fechamento ao navegar e devolução do foco ao botão de origem.
-- Em relatórios, listar problemas por impacto operacional: leitura/ação, acessibilidade, densidade/template, depois acabamento visual.
 
 ## Validação visual
 

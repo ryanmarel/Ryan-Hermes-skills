@@ -70,6 +70,14 @@ import DateInputBR, { formatDateBr } from '@/app/components/date-input-br';
 - The hidden input needs `key={value}` (based on converted ISO) to re-render with updated defaultValue — using `value` prop directly breaks showPicker on some engines
 - Component must be `'use client'` (uses state, refs, useEffect)
 
+### Catalog-backed equipment registration
+
+For equipment registration forms, use `select` controls backed by the database catalog endpoints for Tipo, Marca, Modelo and Empresa. Load the catalogs asynchronously with a contextual loading state, show official values in uppercase, clear Modelo when Marca changes, and filter Modelos by the selected manufacturer. Keep free text only for fields that are not catalog-controlled or are operational identifiers.
+
+At the input boundary, uppercase textual values for immediate feedback, but rely on backend normalization for persistence. Show API conflict details next to the form when an identifier is already registered; do not treat duplicate Tipo, Marca, Modelo or Empresa as an error because catalog values are shared across equipment. If the form is a modal or overlay, keep a local form-error state and render the conflict inside that overlay; a page-level error can be hidden behind the modal and is not an acceptable confirmation.
+
+Every registration label must map explicitly to the persisted destination: the visible label, API key, and database column must be documented or mechanically aligned. Do not label `codigo_principal` as `CÓDIGO PROTHEUS`, and do not derive `codigo_protheus` from it. When both exist, expose separate fields such as `CÓDIGO` → `codigo_principal` and `CÓDIGO PROTHEUS` → `codigo_protheus` in create, read, edit, and detail views. Use the exact destination name in the UI when ambiguity could cause an operator to fill the wrong field.
+
 ### When to create vs. import
 
 - Check `frontend/app/components/` for existing components before creating new ones

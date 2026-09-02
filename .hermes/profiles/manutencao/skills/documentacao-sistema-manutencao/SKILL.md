@@ -32,6 +32,10 @@ bash /home/jm/.hermes/profiles/manutencao/scripts/run-automation.sh generate-sys
 - Ao iniciar nova fase de desenvolvimento
 - Cron job diário
 
+## Módulo Backlog
+
+O módulo Backlog (implantado) documenta-se com a skill `backlog-operacional-modulo`: estado, migrações 0021-0023, endpoints `/api/v1/backlog.*`, frontend `/backlog/*`, pendências e o procedimento para promover a planilha real (aguarda decisão humana; nunca automático).
+
 ## Convenções
 
 - Documentar em português brasileiro

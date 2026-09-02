@@ -66,6 +66,28 @@ Não alterar nameservers sem confirmar que a zona e os registros necessários ex
 - Se a autenticação possui uma regra “ROOT somente local”, um proxy/túnel pode fazer o backend enxergar o IP do cliente público e bloquear o login. Validar o fluxo de login pelo hostname público; não corrigir isso expondo o banco ou removendo RBAC de forma ampla. Preferir uma política explícita de acesso público/Cloudflare Access e registrar qualquer exceção.
 - Quando um relay externo confirma a página mas o cliente local recebe 403, HTML de filtro ou erro de CA, separar o diagnóstico de rede local do estado real do domínio. Um teste público precisa validar HTML/API e, quando aplicável, login sem exibir cookies ou tokens.
 
+## Diagnóstico de 502 com origem saudável (QUIC drop)
+
+Sintoma: `https://dominio` retorna `502` (Cloudflare) mesmo com a origem local respondendo 200 e o túnel `running`. Antes de mexer em ingress/DNS, decodifique o 502: ele significa que o edge não achou stream viva para o host. NÃO é o mesmo que origem fora do ar.
+
+Sequência de diagnóstico:
+1. Confirmar origem no caminho do túnel, NA MESMA rede do container cloudflared (usar imagem externa, ex. `curlimages/curl`):
+   `docker run --rm --network <rede-compose> curlimages/curl -s http://<servico>:<porta>/` → esperar 200 e o `<title>` correto.
+   Testar em outra rede (bridge nova) NÃO resolve o nome do serviço — o resolvido só existe na rede do túnel.
+2. Validar o config do túnel: `docker cp <cloudflared>:/etc/cloudflared/config.yml -` e conferir se `service:` aponta para o alias que existe na mesma rede (ex. `http://persight-frontend-prod:3000`).
+3. Conferir `docker logs <cloudflared>`: se aparecer recorrente `failed to accept incoming stream requests error="timeout: no recent network activity"`, `failed to run the datagram handler error="timeout:..."` e `failed to dial a quic connection`, a conexão edge está instável porque QUIC (UDP) está sendo derrubado pela rede (CGNAT/firewall/NAT).
+4. Correção: forçar HTTP/2 (TCP) no config:
+   ```
+   tunnel: <uuid>
+   credentials-file: ...
+   origincert: ...
+   protocol: http2   # força TCP em vez de QUIC/UDP
+   ingress: ...
+   ```
+   e reiniciar o túnel. É a correção padrão para timeouts "no recent network activity" em rede instável.
+
+Cuidado: o container cloudflared é imagem mínima (não tem `sh`, `curl`, `python`, `getent`, `nslookup`) — não dá para `docker exec` nele para diagnóstico; use um container `curlimages/curl` na mesma rede.
+
 ## Armadilhas
 
 - Resolver o domínio localmente não prova que a internet o resolve; valide com DNS público.
@@ -76,4 +98,4 @@ Não alterar nameservers sem confirmar que a zona e os registros necessários ex
 
 ## Referência
 
-Veja `references/registro-br-cloudflare-wsl.md` para um procedimento operacional curto e uma matriz de validação. Para os detalhes comprovados de volume, `origincert`, aliases Docker e validação externa, veja `references/verified-wsl-cloudflare-runbook.md`.
+Veja `references/registro-br-cloudflare-wsl.md` para um procedimento operacional curto e uma matriz de validação. Para os detalhes comprovados de volume, `origincert`, aliases Docker e validação externa, veja `references/verified-wsl-cloudflare-runbook.md`. Para a topologia real e o procedimento de atualização do site **Manutenção Oficina (persight.com.br)** — publicada via Cross-country Tunnel, sem remote Git, ``commit ≠ publish`` — veja `references/manutencao-persight-deploy.md`.

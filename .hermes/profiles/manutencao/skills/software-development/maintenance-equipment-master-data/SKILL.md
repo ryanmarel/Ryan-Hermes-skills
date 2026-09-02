@@ -91,6 +91,16 @@ Prefer existing normalized entities for companies, equipment types, manufacturer
 
 A model must be unique within its manufacturer. Existing equipment text fields can be retained during a compatibility migration; add nullable foreign keys/backfill before removing or changing legacy fields.
 
+## Manual registration and identifier integrity
+
+For a manual equipment form, load Tipo, Marca, Modelo and Empresa from the normalized catalog endpoints/database and submit their official display values; do not let free-text variants create parallel catalog values. Filter Modelos by the selected Marca and keep the selected catalog value synchronized with the payload.
+
+Normalize every textual create-field at the API boundary with trim + uppercase, not only the required fields. Keep the UI uppercase as feedback, but treat backend normalization as the source of truth. If pre-existing records are corrected to uppercase, take a scoped database backup first and verify the exact affected rows afterward.
+
+Reject a create when any nonblank operational identifier already belongs to another equipment: codigo_principal/chave_ativo, codigo_protheus, codigo_cliente, placa or serie. Treat `0`, `-`, `N/A`, `NA` and `NULL` as blank for plate/serial-style identifiers. Do not make shared catalog attributes (tipo, marca, modelo, empresa) globally unique. Return a conflict response naming the duplicated identifier and cover each identifier with an API test.
+
+Keep `codigo_principal` (the equipment's CÓDIGO) semantically separate from `codigo_protheus`. Add a nullable persisted `codigo_protheus` field through an additive migration; never derive or copy Protheus from the equipment code. Expose both fields in create/read/update contracts and show them as separate fields in the equipment detail. When a manually created equipment stores canonical values in columns but has empty JSON `cadastro_dados`, the detail read model must compose the Dados Equipamento view from canonical columns plus JSON extensions, with explicit precedence and tests.
+
 ## Analysis-only gate
 
 When the user explicitly requests a first execution that is **analysis only**:

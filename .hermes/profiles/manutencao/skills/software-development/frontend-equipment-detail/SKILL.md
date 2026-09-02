@@ -25,9 +25,11 @@ The equipment detail view typically contains:
 - Edit mode allowing modification of equipment data
 - Success/error messaging with appropriate timeouts
 
-### Editing Flow
+### Canonical equipment data fallback
 
-1. User clicks "Editar" button for a specific section
+Manual registration may persist identification fields in canonical equipment columns while imported records also carry spreadsheet JSON groups. The `Dados Equipamento` tab must not read only `cadastro_dados`: compose its view/edit input from canonical columns (`codigo_principal`, `codigo_protheus`, `codigo_cliente`, `tipo`, `marca`, `modelo`, `placa`, `serie`, `ano`, `capacidade`, `situacao`, `empresa`) plus JSON extensions. Keep `CÓDIGO` and `CÓDIGO PROTHEUS` as distinct fields; `protheus` must not be derived from `codigo_principal`. Define precedence explicitly and test a manually created record with empty `cadastro_dados`.
+
+
 2. System switches to edit mode for that section
 3. Form fields are populated with current equipment data
 4. User makes changes and clicks "Salvar alterações"

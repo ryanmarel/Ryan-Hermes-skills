@@ -46,6 +46,23 @@ bash /home/jm/.hermes/profiles/manutencao/scripts/run-automation.sh qa-runner.sh
 
 Se `qa-runner.sh` imprimir apenas o primeiro `[PASS]` e sair com código 1, a validação **não foi concluída**. Não interpretar isso como falha do código nem como QA completo. Execute diretamente os gates aplicáveis (`pytest`, `tsc --noEmit`, `eslint`, `next build`) e reporte separadamente falhas preexistentes da suíte/migrações.
 
+## E2E Playwright no container frontend
+
+O container frontend é Alpine (musl): o Chromium gerenciado pelo Playwright não
+funciona e a porta mapeada 8636 não é alcançável de dentro do container (o app
+escuta em 3000). Rodar E2E exige injetar env:
+
+```bash
+docker compose exec -T frontend env \
+  PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium \
+  PLAYWRIGHT_BASE_URL=http://localhost:3000 \
+  npm run qa:visual -- tests/<spec>.spec.ts
+```
+
+Sem esses env o teste falha com `net::ERR_CONNECTION_REFUSED` (baseURL 8636) ou
+não lança navegador. Rodar apenas o spec alvo (multi-arquivo pode crashar o
+Chromium do container).
+
 ## Regras
 
 - QA deve PASSAR antes de marcar tarefa como completa.

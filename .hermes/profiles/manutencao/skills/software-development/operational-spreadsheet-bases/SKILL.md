@@ -313,6 +313,10 @@ When Ryan asks for a senior data/database/backend normalization of an existing s
 
 See `references/raw-staging-curated-migration.md` for the detailed checklist, table pattern, backup gate, normalizers, UI/API expectations and acceptance checks.
 
+## Backlog operacional
+
+O módulo Backlog foi implantado com importação controlada da aba `BD` (migrações 0021-0023; modelo BACKLOG pai + itens peça/serviço; agrupamento por TAG+PROBLEMA+OS; Base de Peças; preview/revisão/confirmação idempotente). Veja a skill `backlog-operacional-modulo` para o estado, pendências (ex.: concorrência do número BLG) e como promover a planilha real. Comandos de teste: `docker compose exec -T backend pytest -q` (evitar `run --rm`/test-all.sh).
+
 ## References
 
 - `references/pcm-cmms-phase1-audit.md` — read-only Phase 1 audit pattern for evolving Ryan's maintenance system into PCM/CMMS: backup gate, project/DB/spreadsheet inspection, required docs/reports, count(*) pitfall, and verification before any Phase 2 implementation.

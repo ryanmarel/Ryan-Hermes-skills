@@ -377,6 +377,44 @@ Apply this across:
 
 If legacy code still has internal `tag` columns/computed fields, hide them from the user and avoid populating them during current spreadsheet sync unless Ryan explicitly asks to bring TAG back.
 
+## Operational workflow hardening (spreadsheet imports, state machines, numbering)
+
+Reusable rules extracted from the 2026-08-31 Backlog audit→fix pass. Full concrete
+detail: `references/backlog-workflow-hardening.md`.
+
+1. **Audit against the live DB, not report/prose.** "Was not imported" is a claim
+   you verify via `importacao_historico` / `backlog_staging.status_revisao='PROMOVIDO'`,
+   not by trusting a stale report. A legacy test asserting empty staging breaks by
+   design once real staging exists — reconcile the data decision and the test.
+2. **Preserve source fields on promotion.** Copy the sheet's event date to the
+   parent `data_identificacao`, and copy application date + observation + derived
+   status into the child. Dropping them corrupts age buckets, "mais de 30 dias"
+   and completion state.
+3. **Promote only complete rows.** An import row with `SEM_ITEM`/`SEM_TIPO` must
+   not fall through to a default `PECA` with a fabricated name; block it in
+   `_is_promotable`, keying off the staging `mensagens_validacao`.
+4. **Preview and UI must share the true resource id.** If a batch-review endpoint
+   keys on `staging.id`, the preview must expose that id and the frontend must
+   send it — never the human `linha_origem` (works only by coincidence).
+5. **Confirmation counts must mirror the backend grouping exactly.** If the
+   service groups by `TAG+PROBLEMA+OS`, the dialog must too; part candidates =
+   unique peças, not number of lines. User confirms counts they can reproduce.
+6. **Replace Python `max+1` sequential numbers with a DB sequence.** Seed a PG
+   sequence at the current max via migration, `SELECT nextval(...)` to generate,
+   keep a `try/except` fallback for DBs not yet migrated. Race-free anyway.
+7. **State machines: reject regression + mutation of final states; freeze
+   concluded parents** (no add-item / no transition). Keep a constant SUPPORT
+   ORDER and validate monotonic progression.
+8. **Generic PATCH is not a backdoor to final states.** Block `situacao`/`etapa`
+   final values there and route them through dedicated commands (baixa/cancel);
+   require justification for COR changes; validate belongs-to relations. Compare
+   enums via `getattr(v,'value',v)` since Pydantic leaves `Enum` objects.
+9. **Restrict role by ownership server-side.** A `mecanico` responds only to
+   items assigned to them (or self-assign in the same call); hand `role` from the
+   JWT into the service.
+10. **Require explicit closing inputs.** Baixa needs `data_baixa` + responsável
+    (+ observation when any item is cancelled).
+
 ## Final response style
 
 Use this compact shape:
@@ -807,8 +845,13 @@ function buildJsonForm(
 }
 ```
 
+## Executing an approved implementation plan by background subagents (no Git)
+
+When Ryan approves an implementation plan and asks for "subagents, uma tarefa por vez, com revisão" but forbids Git (his default), the controller loop is: hand-extract each `### Tarefa N:` brief (the `task-brief` script only matches English `### Task N`), backup edited files 700/600, dispatch implementer → dispatch independent reviewer (conformidade+qualidade) → fix Critical/Important → re-review → ledger line. Keep a shared `.superpowers/sdd/progress.md` as the recovery map. Full protocol, shared-ledger duplicate pitfall (implementers append their own lines), out-of-scope-change adjudication, and DB-safety rules are in `references/subagent-plan-execution-no-git.md`.
+
 ## Referências
 
+- `references/backlog-workflow-hardening.md` — correções testadas do audit 2026-08-31 do Backlog (preservação de datas/status em importação, contrato de id da prévia, contagens alinhadas, reuso/conflito de peças, state machine de itens, PATCH protegido, atribuição de mecânico, baixa completa, sequence de número BLG) e a lição de auditar contra o banco ao invés de reports.
 - `references/horimeter-domain.md` — domínio de horímetros/abastecimento: estrutura da planilha ABAST, modelo, endpoints, regra de cálculo de horas, histórico e edição.
 - `references/horimeter-import-behavior.md` — regras de importação da ABAST (skip órfãos, linha_origem, limpeza temp, unique constraint, skip editados manualmente).
 - `references/excel-filter-menu.md` — componente ExcelFilterMenu: props, integração no cabeçalho, comportamento de cada item, pitfall da URL de busca.
