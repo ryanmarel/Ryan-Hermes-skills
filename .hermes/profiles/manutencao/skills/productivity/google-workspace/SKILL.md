@@ -109,53 +109,53 @@ Once they provide the path:
 $GSETUP --client-secret /path/to/client_secret.json
 ```
 
-If they paste the raw client ID / client secret values instead of a file path,
-write a valid Desktop OAuth JSON file for them yourself, save it somewhere
-explicit (for example `~/Downloads/hermes-google-client-secret.json`), then run
-`--client-secret` against that file.
+If the user pastes raw client ID/client secret values instead of a file path, do
+not copy, write, or echo them. Ask the user to save the downloaded OAuth JSON
+locally through a secure UI handoff, then provide only its local file path.
 
-### Step 3: Get authorization URL
+### Step 3: Start the least-privilege local OAuth flow
 
-Use the service set chosen in Step 1. Examples:
-
-```bash
-$GSETUP --auth-url --services email,calendar --format json
-$GSETUP --auth-url --services calendar,drive,sheets,docs --format json
-$GSETUP --auth-url --services all --format json
-```
-
-This returns JSON with an `auth_url` field and also saves the exact URL to
-`~/.hermes/google_oauth_last_url.txt`.
-
-Agent rules for this step:
-- Extract the `auth_url` field and send that exact URL to the user as a single line.
-- Tell the user that the browser will likely fail on `http://localhost:1` after approval, and that this is expected.
-- Tell them to copy the ENTIRE redirected URL from the browser address bar.
-- If the user gets `Error 403: access_denied`, send them directly to `https://console.cloud.google.com/auth/audience` to add themselves as a test user.
-
-### Step 4: Exchange the code
-
-The user will paste back either a URL like `http://localhost:1/?code=4/0A...&scope=...`
-or just the code string. Either works. The `--auth-url` step stores a temporary
-pending OAuth session locally so `--auth-code` can complete the PKCE exchange
-later, even on headless systems:
+For this PCM/Drive synchronization, request only the non-sensitive `drive.file`
+scope:
 
 ```bash
-$GSETUP --auth-code "THE_URL_OR_CODE_THE_USER_PASTED" --format json
+$GSETUP --auth-local --services drive
 ```
 
-If `--auth-code` fails because the code expired, was already used, or came from
-an older browser tab, it now returns a fresh `fresh_auth_url`. In that case,
-immediately send the new URL to the user and have them retry with the newest
-browser redirect only.
+The helper launches the browser and captures the OAuth callback on a loopback
+server. The short-lived authorization code and tokens remain in the local
+process/credential file; never paste them into chat or logs. Ryan must approve
+the Google consent screen. If the browser does not open automatically, use the
+URL printed by the helper. The selected service `drive` maps exactly to
+`https://www.googleapis.com/auth/drive.file`; it does not add Gmail, Calendar,
+Contacts, Sheets, Docs, or full-Drive scopes.
 
-### Step 5: Verify
+For a deliberately broader Workspace setup, `--services email,calendar,drive,contacts,sheets,docs`
+or `--services all` is explicit; the default, when `--services` is omitted,
+remains the previous all-services set. Do not choose broader scopes merely to
+make a Drive-only task convenient.
+
+### Step 4: Verify the requested service
+
+A Drive-only token may be reported as partial by checks that expect other
+Workspace scopes. Validate Drive itself with a non-destructive Drive request:
 
 ```bash
-$GSETUP --check
+$GAPI drive search "trashed = false" --raw-query --max 1
 ```
 
-Should print `AUTHENTICATED`. Setup is complete — token refreshes automatically from now on.
+Treat OAuth as ready only when this Drive request succeeds. Do not infer Drive
+access from a token-file check or another Google service's successful request.
+If Drive returns insufficient-permission for existing PCM sync objects, stop
+before requesting broader scopes; diagnose whether those objects were created
+or opened by this OAuth app first.
+
+### Legacy manual code flow
+
+`--auth-url` / `--auth-code` remain for compatibility but expose a short-lived
+authorization code to the caller and are not the preferred path. Never paste
+an authorization code, callback URL, access token, or refresh token into chat.
+Use `--auth-local` for interactive consent with local callback capture.
 
 ### Notes
 

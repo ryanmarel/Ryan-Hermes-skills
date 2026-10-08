@@ -25,6 +25,7 @@ from __future__ import annotations  # allow PEP 604 `X | None` on Python 3.9+
 
 import argparse
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -54,7 +55,51 @@ SCOPES = [
     "https://www.googleapis.com/auth/documents",
 ]
 
+SERVICE_SCOPES = {
+    "email": (
+        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/gmail.send",
+        "https://www.googleapis.com/auth/gmail.modify",
+    ),
+    "calendar": ("https://www.googleapis.com/auth/calendar",),
+    "drive": ("https://www.googleapis.com/auth/drive.file",),
+    "contacts": ("https://www.googleapis.com/auth/contacts.readonly",),
+    "sheets": ("https://www.googleapis.com/auth/spreadsheets",),
+    "docs": ("https://www.googleapis.com/auth/documents",),
+}
+
+
+def scopes_for_services(services: str | None = None) -> list[str]:
+    """Resolve a documented service list; no scope is added implicitly."""
+    if services is None:
+        return list(SCOPES)
+    selected = [item.strip().lower() for item in services.split(",") if item.strip()]
+    if not selected:
+        raise ValueError("Select at least one Google service.")
+    if "all" in selected:
+        if selected == ["all"]:
+            return list(SCOPES)
+        raise ValueError("'all' cannot be combined with individual services.")
+    invalid = [item for item in selected if item not in SERVICE_SCOPES]
+    if invalid:
+        raise ValueError(f"Unsupported Google service: {', '.join(invalid)}")
+    result: list[str] = []
+    for service in selected:
+        for scope in SERVICE_SCOPES[service]:
+            if scope not in result:
+                result.append(scope)
+    return result
+
+
+def validate_granted_scopes(granted: list[str], requested: list[str]) -> None:
+    """Fail closed if a callback/token reports scopes beyond the request."""
+    unexpected = sorted(set(granted) - set(requested))
+    if unexpected:
+        raise ValueError("OAuth returned scopes that were not requested.")
+
+
 REQUIRED_PACKAGES = ["google-api-python-client", "google-auth-oauthlib", "google-auth-httplib2"]
+
 
 # OAuth redirect for "out of band" manual code copy flow.
 # Google deprecated OOB, so we use a localhost redirect and tell the user to
@@ -274,7 +319,7 @@ def store_client_secret(path: str):
     print(f"OK: Client secret saved to {CLIENT_SECRET_PATH}")
 
 
-def _save_pending_auth(*, state: str, code_verifier: str):
+def _save_pending_auth(*, state: str, code_verifier: str, scopes: list[str] | None = None):
     """Persist the OAuth session bits needed for a later token exchange."""
     PENDING_AUTH_PATH.write_text(
         json.dumps(
@@ -282,6 +327,7 @@ def _save_pending_auth(*, state: str, code_verifier: str):
                 "state": state,
                 "code_verifier": code_verifier,
                 "redirect_uri": REDIRECT_URI,
+                "scopes": list(scopes or SCOPES),
             },
             indent=2,
         )
@@ -326,8 +372,9 @@ def _extract_code_and_state(code_or_url: str) -> tuple[str, str | None]:
     return params["code"][0], state
 
 
-def get_auth_url():
+def get_auth_url(services: str | None = None):
     """Print the OAuth authorization URL. User visits this in a browser."""
+    requested_scopes = scopes_for_services(services)
     if not CLIENT_SECRET_PATH.exists():
         print("ERROR: No client secret stored. Run --client-secret first.")
         sys.exit(1)
@@ -337,7 +384,7 @@ def get_auth_url():
 
     flow = Flow.from_client_secrets_file(
         str(CLIENT_SECRET_PATH),
-        scopes=SCOPES,
+        scopes=requested_scopes,
         redirect_uri=REDIRECT_URI,
         autogenerate_code_verifier=True,
     )
@@ -345,9 +392,64 @@ def get_auth_url():
         access_type="offline",
         prompt="consent",
     )
-    _save_pending_auth(state=state, code_verifier=flow.code_verifier)
+    code_verifier = flow.code_verifier
+    if not isinstance(code_verifier, str) or not code_verifier:
+        raise RuntimeError("OAuth flow did not provide a PKCE verifier.")
+    _save_pending_auth(state=state, code_verifier=code_verifier, scopes=requested_scopes)
     # Print just the URL so the agent can extract it cleanly
     print(auth_url)
+
+
+def authorize_locally(services: str | None = None):
+    """Complete OAuth through a loopback callback; never expose the code to chat."""
+    requested_scopes = scopes_for_services(services)
+    if not CLIENT_SECRET_PATH.exists():
+        print("ERROR: No client secret stored. Run --client-secret first.")
+        sys.exit(1)
+
+    _ensure_deps()
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    # The WSGI server's access log can include the callback path. Suppress it so
+    # the short-lived authorization code never appears in console/log output.
+    logging.getLogger("google_auth_oauthlib.flow").setLevel(logging.CRITICAL)
+    flow = InstalledAppFlow.from_client_secrets_file(
+        str(CLIENT_SECRET_PATH),
+        scopes=requested_scopes,
+        autogenerate_code_verifier=True,
+    )
+    try:
+        credentials = flow.run_local_server(
+            host="localhost",
+            bind_addr="127.0.0.1",
+            port=0,
+            authorization_prompt_message="Complete a aprovação OAuth no navegador: {url}",
+            success_message="Autorização concluída. Você pode fechar esta aba.",
+            open_browser=True,
+            timeout_seconds=600,
+            access_type="offline",
+            prompt="consent",
+        )
+    except Exception as exc:
+        # Do not print exception text: it may contain a redirect URL or code.
+        print(f"ERROR: Local OAuth authorization failed ({type(exc).__name__}).")
+        sys.exit(1)
+
+    granted_scopes = list(getattr(credentials, "granted_scopes", None) or [])
+    if not granted_scopes:
+        granted_scopes = list(getattr(credentials, "scopes", None) or requested_scopes)
+    try:
+        validate_granted_scopes(granted_scopes, requested_scopes)
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        sys.exit(1)
+
+    token_payload = _normalize_authorized_user_payload(json.loads(credentials.to_json()))
+    token_payload["scopes"] = granted_scopes
+    TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+    TOKEN_PATH.write_text(json.dumps(token_payload, indent=2), encoding="utf-8")
+    scope_names = ",".join(scope.rsplit("/", 1)[-1] for scope in granted_scopes)
+    print(f"AUTHENTICATED: OAuth token saved; scopes={scope_names}.")
 
 
 def exchange_auth_code(code: str):
@@ -368,12 +470,18 @@ def exchange_auth_code(code: str):
     from urllib.parse import parse_qs, urlparse
 
     # Extract granted scopes from the callback URL if the user pasted the full redirect URL.
-    granted_scopes = list(SCOPES)
+    requested_scopes = list(pending_auth.get("scopes") or SCOPES)
+    granted_scopes = list(requested_scopes)
     if isinstance(raw_callback, str) and raw_callback.startswith("http"):
         params = parse_qs(urlparse(raw_callback).query)
         scope_val = (params.get("scope") or [""])[0].strip()
         if scope_val:
             granted_scopes = scope_val.split()
+            try:
+                validate_granted_scopes(granted_scopes, requested_scopes)
+            except ValueError as e:
+                print(f"ERROR: {e}")
+                sys.exit(1)
 
     flow = Flow.from_client_secrets_file(
         str(CLIENT_SECRET_PATH),
@@ -384,7 +492,7 @@ def exchange_auth_code(code: str):
     )
 
     try:
-        # Accept partial scopes — user may deselect some permissions in the consent screen
+        # Accept a subset of requested scopes, but never scopes not requested.
         os.environ["OAUTHLIB_RELAX_TOKEN_SCOPE"] = "1"
         flow.fetch_token(code=code)
     except Exception as e:
@@ -400,9 +508,14 @@ def exchange_auth_code(code: str):
     # with invalid_scope if the user only authorized a subset.
     actually_granted = list(creds.granted_scopes or []) if hasattr(creds, "granted_scopes") and creds.granted_scopes else []
     if actually_granted:
+        try:
+            validate_granted_scopes(actually_granted, requested_scopes)
+        except ValueError as e:
+            print(f"ERROR: {e}")
+            sys.exit(1)
         token_payload["scopes"] = actually_granted
     elif granted_scopes != SCOPES:
-        # granted_scopes was extracted from the callback URL
+        # Persist only the selected/granted subset for service-limited flows.
         token_payload["scopes"] = granted_scopes
 
     missing_scopes = _missing_scopes_from_payload(token_payload)
@@ -456,10 +569,19 @@ def main():
     group.add_argument("--check-live", action="store_true", help="Check auth with a real API call (detects disabled_client)")
     group.add_argument("--client-secret", metavar="PATH", help="Store OAuth client_secret.json")
     group.add_argument("--auth-url", action="store_true", help="Print OAuth URL for user to visit")
+    group.add_argument("--auth-local", action="store_true", help="Authorize through a local callback without exposing the code")
     group.add_argument("--auth-code", metavar="CODE", help="Exchange auth code for token")
     group.add_argument("--revoke", action="store_true", help="Revoke and delete stored token")
     group.add_argument("--install-deps", action="store_true", help="Install Python dependencies")
+    parser.add_argument(
+        "--services",
+        metavar="LIST",
+        help="Comma-separated services for --auth-url/--auth-local: email,calendar,drive,contacts,sheets,docs,all",
+    )
     args = parser.parse_args()
+
+    if args.services is not None and not (args.auth_url or args.auth_local):
+        parser.error("--services is only valid with --auth-url or --auth-local")
 
     if args.check:
         sys.exit(0 if check_auth() else 1)
@@ -468,7 +590,15 @@ def main():
     elif args.client_secret:
         store_client_secret(args.client_secret)
     elif args.auth_url:
-        get_auth_url()
+        try:
+            get_auth_url(args.services)
+        except ValueError as e:
+            parser.error(str(e))
+    elif args.auth_local:
+        try:
+            authorize_locally(args.services)
+        except ValueError as e:
+            parser.error(str(e))
     elif args.auth_code:
         exchange_auth_code(args.auth_code)
     elif args.revoke:
